@@ -1,0 +1,14 @@
+# local dev database, values come from .env
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - twiggy-pg:/var/lib/postgresql/data
+volumes:
+  twiggy-pg:
