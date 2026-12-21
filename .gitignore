@@ -1,0 +1,16 @@
+# Secrets: never commit real env files
+.env
+.env.*
+!.env.example
+
+# Build output
+target/
+node_modules/
+dist/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.DS_Store
