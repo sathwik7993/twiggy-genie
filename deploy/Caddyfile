@@ -1,0 +1,39 @@
+{
+	# optional. with an email set, Caddy can also fall back to ZeroSSL if Let's Encrypt refuses
+	email "{$ACME_EMAIL}"
+}
+
+# Caddy gets and renews the TLS certificate for DOMAIN on its own
+{$DOMAIN} {
+	# compress text, but never text/event-stream: compression would hold events back
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type text/plain*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type image/svg+xml*
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# Scripts only from our own origin. Inline styles and https images are allowed
+		# for the React UI. A font or script from a CDN would need to be added here.
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+		# apply after the app has answered, so these replace its headers instead of doubling them
+		defer
+	}
+
+	reverse_proxy app:8080 {
+		# no response buffering, for server-sent events and MCP streaming
+		flush_interval -1
+	}
+}
