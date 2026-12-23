@@ -1,6 +1,7 @@
 package com.twiggy.security;
 
 import com.twiggy.user.TokenService;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -26,6 +27,8 @@ public class SecurityConfig {
                 .formLogin(f -> f.disable())
                 .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))
                 .authorizeHttpRequests(auth -> auth
+                        // the end of an SSE stream is an internal async dispatch of an already authorized request
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/api/auth/signup", "/api/auth/login", "/api/eval/token", "/api/health").permitAll()
                         .requestMatchers("/api/**", "/mcp", "/mcp/**").authenticated()
                         .anyRequest().permitAll()) // static frontend files
