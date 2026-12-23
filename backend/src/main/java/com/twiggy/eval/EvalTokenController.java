@@ -1,5 +1,7 @@
 package com.twiggy.eval;
 
+import com.twiggy.common.RateLimitConfig;
+import com.twiggy.common.RateLimiter;
 import com.twiggy.user.ProfileInput;
 import com.twiggy.user.UserService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,11 +21,11 @@ import java.util.Map;
 public class EvalTokenController {
 
     private final UserService users;
-    private final EvalRateLimiter limiter;
+    private final RateLimiter limiter;
 
-    public EvalTokenController(UserService users, EvalRateLimiter limiter) {
+    public EvalTokenController(UserService users, RateLimiter evalTokenLimiter) {
         this.users = users;
-        this.limiter = limiter;
+        this.limiter = evalTokenLimiter;
     }
 
     public record EvalTokenRequest(String diet, List<String> allergens, String city, Integer budget) {}
@@ -31,17 +33,8 @@ public class EvalTokenController {
     @PostMapping("/api/eval/token")
     public ResponseEntity<Map<String, String>> token(@RequestBody EvalTokenRequest r,
                                                      HttpServletRequest http) {
-        limiter.check(clientIp(http));
+        limiter.check(RateLimitConfig.clientIp(http));
         var session = users.createEvalUser(new ProfileInput(r.diet(), r.allergens(), r.city(), null, null, null, r.budget()));
         return ResponseEntity.status(HttpStatus.OK).body(Map.of("token", session.token()));
-    }
-
-    // Behind caddy the client ip is in X-Forwarded-For. Take the last entry: that is the one
-    // our proxy added; anything before it was sent by the client and can be faked.
-    private static String clientIp(HttpServletRequest http) {
-        String forwarded = http.getHeader("X-Forwarded-For");
-        if (forwarded == null || forwarded.isBlank()) return http.getRemoteAddr();
-        String[] parts = forwarded.split(",");
-        return parts[parts.length - 1].trim();
     }
 }
