@@ -20,6 +20,10 @@ final class ConfirmationGate {
 
     private record Preview(String confirmationId, int total, boolean highValue, Map<String, Object> bill) {}
 
+    boolean hasPendingPreview() {
+        return pending != null;
+    }
+
     // The final question determines what the next "yes" means. Use the server's bill.
     String checkoutReply(String fallback) {
         if (pending != null) {

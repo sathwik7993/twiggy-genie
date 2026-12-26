@@ -70,7 +70,13 @@ class AgentLoop {
                     : response.getResult().getOutput();
             String text = answer.getText() == null ? "" : REASONING.matcher(answer.getText()).replaceAll("").strip();
             boolean wantsTools = toolsAllowed && answer.hasToolCalls();
-            if (!wantsTools) text = gate.checkoutReply(onlyEmptySearches(traces) ? NO_MATCHES : text);
+            if (!wantsTools) {
+                text = gate.checkoutReply(onlyEmptySearches(traces) ? NO_MATCHES : text);
+                if (gate.hasPendingPreview() && traces.stream().anyMatch(AgentLoop::emptySearch)) {
+                    text = "An earlier search returned no matches under your profile restrictions. "
+                            + "Review the option below as an alternative before you confirm.\n\n" + text;
+                }
+            }
             if (text.isEmpty() && !wantsTools) text = GAVE_UP;
             if (!text.isEmpty()) {
                 replies.add(text);
@@ -92,9 +98,12 @@ class AgentLoop {
     }
 
     private boolean onlyEmptySearches(List<ChatReply.ToolTrace> traces) {
-        return !traces.isEmpty() && traces.stream().allMatch(call ->
-                call.name().equals("search_restaurants") && !call.isError()
-                        && call.result().get("count") instanceof Number count && count.intValue() == 0);
+        return !traces.isEmpty() && traces.stream().allMatch(AgentLoop::emptySearch);
+    }
+
+    private static boolean emptySearch(ChatReply.ToolTrace call) {
+        return call.name().equals("search_restaurants") && !call.isError()
+                && call.result().get("count") instanceof Number count && count.intValue() == 0;
     }
 
     private ToolResponseMessage.ToolResponse runTool(AssistantMessage.ToolCall call, McpToolClient mcp,
