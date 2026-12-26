@@ -145,8 +145,6 @@ We reran only the four failed cases with the revised prompt. Intents 16 and 21 p
 
 ## AI usage log
 
-Codex reviewed the failed public conversations and revised Genie's general guidance on budget totals, substitutions, and checkout previews. The evaluation scenarios and scoring rules were kept for comparison. Three additional phrasings checked that the changes also worked on requests outside the supplied examples.
-
-Codex assisted with the final review, including reproducing an ambiguous checkout question, rendering the confirmation from the server bill, and testing the scorer with a substitution before checkout. The scorer now counts approvals after the latest preview and recognizes explanations of unavailable safe options. The original evaluation numbers above were retained without rescoring.
-
-The project handoff credits Claude Code with assistance on the initial implementation. Codex reviewed the code and notes, changed checkout and search, built the demo and browse flow, updated tests and documentation, and used built-in image generation for the [dosa illustration](frontend/public/dosa.jpg). Verification included PostgreSQL integration tests, a scripted model and a 25-intent Bedrock evaluation. Codex deployed revision `38e66dc` to Azure and checked HTTPS, checkout, streaming chat and account isolation using a fresh Chrome context, API tests, MCP Inspector and an independent Python MCP client.
+- **Claude Code** assisted with the initial implementation.
+- **OpenAI Codex** helped build the demo and browse flow, improve search and checkout, refine Genie’s instructions, and update the tests and documentation. It also assisted with the Azure deployment and verification.
+- **OpenAI image generation** created the [dosa illustration](frontend/public/dosa.jpg).
