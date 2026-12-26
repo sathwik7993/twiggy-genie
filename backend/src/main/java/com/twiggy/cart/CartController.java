@@ -39,17 +39,17 @@ public class CartController {
     @PostMapping("/items")
     public CartView add(@AuthenticationPrincipal Long userId, @Valid @RequestBody AddRequest r) {
         int quantity = r.quantity() == null ? 1 : r.quantity();
-        return carts.add(users.get(userId), r.dishId(), quantity, Boolean.TRUE.equals(r.replaceCart()));
+        return carts.add(userId, r.dishId(), quantity, Boolean.TRUE.equals(r.replaceCart()));
     }
 
     @PatchMapping("/items/{dishId}")
     public CartView setQuantity(@AuthenticationPrincipal Long userId, @PathVariable String dishId,
                                 @RequestBody QuantityRequest r) {
-        return carts.setQuantity(users.get(userId), dishId, r.quantity());
+        return carts.setQuantity(userId, dishId, r.quantity());
     }
 
     @DeleteMapping
     public CartView clear(@AuthenticationPrincipal Long userId) {
-        return carts.clear(users.get(userId));
+        return carts.clear(userId);
     }
 }

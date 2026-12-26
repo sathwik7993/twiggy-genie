@@ -1,10 +1,16 @@
 package com.twiggy.api;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // D0001 Mysore Masala Dosa, R001 Bengaluru, ₹343, veg, no allergens
 // D0010 Lemon Rice (Regular), R001, veg, contains peanut
@@ -69,6 +75,66 @@ class McpOrderFlowTest extends McpTestSupport {
 
         assertThat(errorCode(call(bob, "place_order", "{\"confirmation_id\":\"" + aliceId + "\"}")))
                 .isEqualTo("CONFIRMATION_NOT_FOUND");
+    }
+
+    @Test
+    void aSecondPreviewCannotApproveAnIdenticalRebuiltCart() throws Exception {
+        String token = evalToken("veg", "[]", "Bengaluru", null);
+        addToCart(token, "D0001", 1);
+        String old = field(call(token, "preview_order", "{}"), ".confirmation_id");
+        call(token, "clear_cart", "{}");
+        addToCart(token, "D0001", 1);
+        assertThat(errorCode(call(token, "place_order", "{\"confirmation_id\":\"" + old + "\"}")))
+                .isEqualTo("CART_CHANGED");
+    }
+
+    @Test
+    void twoDifferentPreviewsCannotBothBuyTheSameCart() throws Exception {
+        String token = evalToken("veg", "[]", "Bengaluru", null);
+        call(token, "add_to_cart", "{\"dish_id\":\"D0001\"}");
+        String first = field(call(token, "preview_order", "{}"), ".confirmation_id");
+        String second = field(call(token, "preview_order", "{}"), ".confirmation_id");
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var attempts = List.of(first, second).stream().map(id -> pool.submit(() -> {
+                start.await();
+                return postAs(token, "/api/orders", "{\"confirmation_id\":\"" + id + "\"}")
+                        .andReturn().getResponse().getStatus();
+            })).toList();
+            start.countDown();
+            assertThat(List.of(attempts.getFirst().get(), attempts.getLast().get()))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        getAs(token, "/api/orders").andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void changingDeliveryDetailsRequiresAnotherPreviewInTheSameCity() throws Exception {
+        String token = evalToken("veg", "[]", "Bengaluru", null);
+        call(token, "add_to_cart", "{\"dish_id\":\"D0001\"}");
+        String id = field(call(token, "preview_order", "{}"), ".confirmation_id");
+
+        updateDelivery(token, "Bengaluru", "Another street");
+        assertThat(errorCode(call(token, "place_order", "{\"confirmation_id\":\"" + id + "\"}")))
+                .isEqualTo("CART_CHANGED");
+        assertThat((String) field(call(token, "preview_order", "{}"), ".delivery_address"))
+                .isEqualTo("Another street");
+    }
+
+    @Test
+    void movingCityBlocksCheckoutOfThePreviousCityCart() throws Exception {
+        String token = evalToken("veg", "[]", "Bengaluru", null);
+        call(token, "add_to_cart", "{\"dish_id\":\"D0001\"}");
+        updateDelivery(token, "Mumbai", "Mumbai city centre");
+        assertThat(errorCode(call(token, "preview_order", "{}"))).isEqualTo("OUT_OF_DELIVERY_AREA");
+    }
+
+    private void updateDelivery(String token, String city, String address) throws Exception {
+        mvc.perform(put("/api/me").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"diet":"veg","city":"%s","address":"%s"}
+                                """.formatted(city, address)))
+                .andExpect(status().isOk());
     }
 
     @Test

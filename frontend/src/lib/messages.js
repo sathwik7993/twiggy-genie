@@ -35,7 +35,7 @@ function appendText(parts, text) {
 }
 
 function withResult(part, data) {
-  if (part.type !== 'tool' || part.id !== data.id) return part
+  if (part.type !== 'tool' || part.done || part.id !== data.id) return part
   return { ...part, done: true, result: data.result, isError: data.is_error, durationMs: data.duration_ms }
 }
 
@@ -46,8 +46,15 @@ export function textOf(message) {
     .join('\n')
 }
 
-// the latest successful preview_order in this reply, if any
+// A successful edit or placement after a preview invalidates it.
 export function previewOf(message) {
-  const part = message.parts.findLast((p) => p.name === 'preview_order' && p.done && !p.isError)
-  return part?.result
+  const changes = ['preview_order', 'place_order', 'add_to_cart', 'clear_cart', 'update_cart_item']
+  const part = message.parts.findLast((p) => changes.includes(p.name) && p.done && !p.isError)
+  return part?.name === 'preview_order' ? part.result : undefined
+}
+
+export function matchesCart(preview, cart, address) {
+  return preview.delivery_address === address && preview.total === cart?.total &&
+    preview.items.length === cart.items.length && preview.items.every((item) =>
+      cart.items.some((line) => line.dish_id === item.dish_id && line.quantity === item.quantity))
 }

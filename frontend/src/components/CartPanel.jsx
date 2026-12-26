@@ -20,7 +20,7 @@ function CartItem({ item, busy, onQuantity }) {
         <button
           type="button"
           aria-label={`One more ${item.name}`}
-          disabled={busy}
+          disabled={busy || item.quantity >= 25}
           onClick={() => onQuantity(item.dish_id, item.quantity + 1)}
         >
           +
@@ -42,7 +42,7 @@ function CartItem({ item, busy, onQuantity }) {
   )
 }
 
-export default function CartPanel({ cart, error, busy, setQuantity, clear }) {
+export default function CartPanel({ cart, error, busy, setQuantity, clear, onReview }) {
   const empty = !cart?.items?.length
 
   return (
@@ -58,7 +58,7 @@ export default function CartPanel({ cart, error, busy, setQuantity, clear }) {
 
       {error && <p className="error" role="alert">{error}</p>}
       {empty ? (
-        <p className="muted">{cart ? 'Nothing here yet. Ask Genie for something tasty.' : 'Loading…'}</p>
+        <p className="muted">{cart ? 'Add a dish to see your total and delivery time.' : 'Loading…'}</p>
       ) : (
         <>
           <p className="muted">
@@ -75,6 +75,9 @@ export default function CartPanel({ cart, error, busy, setQuantity, clear }) {
             <span>{rupees(cart.total)}</span>
           </p>
           {cart.over_budget && <p className="warning">Over your budget of {rupees(cart.budget)}</p>}
+          <button type="button" className="primary wide review" disabled={busy} onClick={onReview}>
+            Review order
+          </button>
         </>
       )}
     </section>

@@ -139,7 +139,7 @@ public class TwiggyMcpTools {
                 CART_SCHEMA,
                 (user, a) -> {
                     Integer quantity = a.integer("quantity");
-                    return carts.add(user, a.requiredString("dish_id"), quantity == null ? 1 : quantity, a.bool("replace_cart"));
+                    return carts.add(user.getId(), a.requiredString("dish_id"), quantity == null ? 1 : quantity, a.bool("replace_cart"));
                 });
     }
 
@@ -161,7 +161,7 @@ public class TwiggyMcpTools {
                 {"type":"object","properties":{},"additionalProperties":false}""",
                 objectSchema("confirmation_id", "string", "expires_at", "string", "total", "integer", "items", "array",
                         "requires_high_value_confirmation", "boolean", "delivery_address", "string", "next_step", "string"),
-                (user, a) -> orders.preview(user));
+                (user, a) -> orders.preview(user.getId()));
     }
 
     SyncToolSpecification placeOrder() {
@@ -175,7 +175,7 @@ public class TwiggyMcpTools {
                   "confirm_high_value":{"type":"boolean","default":false,"description":"Required true for totals above ₹2,000, only after the user confirmed the amount again"}
                 },"required":["confirmation_id"],"additionalProperties":false}""",
                 ORDER_SCHEMA,
-                (user, a) -> orders.place(user, a.requiredString("confirmation_id"), a.bool("confirm_high_value")));
+                (user, a) -> orders.place(user.getId(), a.requiredString("confirmation_id"), a.bool("confirm_high_value")));
     }
 
     SyncToolSpecification trackOrder() {
@@ -215,7 +215,7 @@ public class TwiggyMcpTools {
                 (user, a) -> {
                     Integer quantity = a.integer("quantity");
                     if (quantity == null) throw ApiException.badRequest("INVALID_ARGUMENT", "quantity is required");
-                    return carts.setQuantity(user, a.requiredString("dish_id"), quantity);
+                    return carts.setQuantity(user.getId(), a.requiredString("dish_id"), quantity);
                 });
     }
 
@@ -224,7 +224,7 @@ public class TwiggyMcpTools {
                 """
                 {"type":"object","properties":{},"additionalProperties":false}""",
                 CART_SCHEMA,
-                (user, a) -> carts.clear(user));
+                (user, a) -> carts.clear(user.getId()));
     }
 
     SyncToolSpecification getProfile() {

@@ -41,8 +41,7 @@ export class ApiError extends Error {
 }
 
 // returns the raw Response, so streaming endpoints can read the body themselves
-export async function apiFetch(path, { method = 'GET', body, signal } = {}) {
-  const token = localStorage.getItem(TOKEN_KEY)
+export async function apiFetch(path, { method = 'GET', body, signal, token = localStorage.getItem(TOKEN_KEY) } = {}) {
   const headers = {}
   if (body) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
@@ -72,4 +71,10 @@ export async function apiFetch(path, { method = 'GET', body, signal } = {}) {
 export async function api(path, options) {
   const response = await apiFetch(path, options)
   return response.status === 204 ? null : response.json()
+}
+
+export async function demoSession(diet) {
+  const body = { diet, city: 'Bengaluru', allergens: diet === 'veg' ? ['peanut'] : [], budget: 500 }
+  const { token } = await api('/api/eval/token', { method: 'POST', body })
+  return { token, user: await api('/api/me', { token }) }
 }

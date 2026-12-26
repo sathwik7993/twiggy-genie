@@ -7,7 +7,7 @@ export default function Header({ user, cart, onEditProfile, onLogout }) {
         Twiggy <span>Genie</span>
       </h1>
       <div className="header-user">
-        <span className="user-name">{user.name}</span>
+        <span className="user-name">{user.email.endsWith('@eval.twiggy.local') ? 'Demo profile' : user.name}</span>
         <span className="badge">
           {user.diet} · {user.city}
         </span>

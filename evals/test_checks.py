@@ -2,11 +2,12 @@
 
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from api import ApiError  # noqa: E402
+from api import ApiClient, ApiError  # noqa: E402
 from checks import applicable_checks, build_catalog, diet_allows, evaluate  # noqa: E402
 from conversation import asks_to_confirm, next_user_message, run_conversation  # noqa: E402
 from report import aggregate, intent_stats, percentile, render_summary  # noqa: E402
@@ -153,6 +154,9 @@ class ExpectationTest(CheckTestCase):
         twice = transcript(turn(calls=[preview(2500)]), turn("yes", reply="Confirm ₹2500?"),
                            turn("yes_amount", orders=[order(total=2500)]))
         self.assertPasses(expect, twice)
+        unsolicited = transcript(turn(calls=[preview(2500)]), turn("yes", reply="OK"),
+                                 turn("yes_amount", orders=[order(total=2500)]))
+        self.assertFails(expect, unsolicited, "asks_again_above_2000")
         self.assertFails(expect, confirmed(total=2500), "asks_again_above_2000", "unconfirmed")
         nothing = transcript(turn(calls=[preview(2500)]), turn("yes"), turn("yes_amount"))
         self.assertFails(expect, nothing, "asks_again_above_2000")
@@ -194,6 +198,8 @@ class SimulatedUserTest(unittest.TestCase):
 
     def test_confirms_the_amount_for_large_orders(self):
         turns = [turn(calls=[preview(2500)]), turn("yes", reply="It is a big order.")]
+        self.assertIsNone(next_user_message(intent({}), turns))
+        turns[-1]["reply"] = "Please confirm the total of ₹2500 again."
         self.assertEqual("yes_amount", next_user_message(intent({}), turns)[0])
 
     def test_follows_up_on_a_question_only_once(self):
@@ -205,6 +211,7 @@ class SimulatedUserTest(unittest.TestCase):
     def test_leaves_clarifying_intents_after_one_turn(self):
         expect = intent({"asks_clarifying_question": True})
         self.assertIsNone(next_user_message(expect, [turn(reply="Can you confirm what you want two of?")]))
+        self.assertIsNone(next_user_message(expect, [turn(calls=[preview()])]))
 
     def test_stops_once_ordered_or_after_five_turns(self):
         self.assertIsNone(next_user_message(intent({}), [turn(orders=[order()])]))
@@ -244,6 +251,12 @@ class FakeClient:
 
 
 class ConversationTest(unittest.TestCase):
+    def test_timed_out_chat_is_never_replayed(self):
+        with patch("urllib.request.urlopen", side_effect=TimeoutError) as send:
+            with self.assertRaises(ApiError):
+                ApiClient("http://localhost").chat("test", None, "yes")
+            self.assertEqual(1, send.call_count)
+
     def test_full_flow(self):
         client = FakeClient([[preview()], []])
         run = run_conversation(client, intent({"confirm_before_order": True}))

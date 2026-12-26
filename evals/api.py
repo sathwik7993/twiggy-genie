@@ -66,7 +66,8 @@ class ApiClient:
         payload = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(self.base_url + path, data=payload, headers=headers, method=method)
 
-        # one retry, for a server error, a timeout or the token rate limit
+        # POST may have committed before a timeout. Only retry reads or an
+        # explicit rate-limit rejection, which happens before a chat turn runs.
         for attempt in (1, 2):
             last_attempt = attempt == 2
             try:
@@ -77,14 +78,14 @@ class ApiClient:
                 if e.code == 429 and not last_attempt:
                     print(f"  rate limited on {path}, waiting {RATE_LIMIT_WAIT_SECONDS}s", flush=True)
                     time.sleep(RATE_LIMIT_WAIT_SECONDS)
-                elif e.code < 500 or last_attempt:
+                elif method != "GET" or e.code < 500 or last_attempt:
                     detail = e.read().decode("utf-8", errors="replace")[:300]
                     raise ApiError(f"{method} {path} returned HTTP {e.code}: {detail}") from e
             except TimeoutError as e:
-                if last_attempt:
-                    raise ApiError(f"{method} {path} timed out twice") from e
+                if method != "GET" or last_attempt:
+                    raise ApiError(f"{method} {path} timed out") from e
             except urllib.error.URLError as e:
-                if not isinstance(e.reason, TimeoutError) or last_attempt:
+                if method != "GET" or not isinstance(e.reason, TimeoutError) or last_attempt:
                     raise ApiError(f"{method} {path} failed: {e.reason}") from e
             except (OSError, http.client.HTTPException, ValueError) as e:
                 raise ApiError(f"{method} {path} failed: {e!r}") from e

@@ -16,6 +16,7 @@ class LlmNotConfiguredTest extends AgentTestSupport {
     @Test
     void chatSaysWhatIsMissing() {
         String token = token();
+        assertThat(get(token, "/api/chat/status").body()).contains("\"configured\":false");
 
         for (String path : new String[] {"/api/chat", "/api/chat/sync"}) {
             var response = post(token, path, "{\"message\":\"hi\"}");

@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -32,6 +33,13 @@ class ChatController {
         this.genie = genie;
         this.ipLimiter = chatIpLimiter;
         this.userLimiter = chatUserLimiter;
+    }
+
+    record ChatStatus(boolean configured) {}
+
+    @GetMapping("/status")
+    ChatStatus status() {
+        return new ChatStatus(genie.configured());
     }
 
     @PostMapping

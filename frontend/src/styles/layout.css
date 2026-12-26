@@ -1,8 +1,19 @@
 .logo {
-  font-size: 1.4rem;
+  display: flex;
+  gap: 0.25em;
+  align-items: center;
+  font-size: 1.5rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--brand);
+  letter-spacing: -0.05em;
+  color: var(--brand-dark);
+}
+
+.logo::before {
+  content: '';
+  width: 1.4em;
+  height: 1.4em;
+  background: url('/favicon.svg') center / contain no-repeat;
+  margin-right: 0.15em;
 }
 
 .logo span {
@@ -10,31 +21,147 @@
 }
 
 .auth {
-  max-width: 440px;
-  margin: 0 auto;
-  padding: 2.5rem 1rem;
-  text-align: center;
-}
-
-.auth .logo {
-  font-size: 2.2rem;
-}
-
-.auth .card {
   display: grid;
-  gap: 1rem;
-  margin-top: 1.5rem;
-  text-align: left;
+  grid-template-columns: 52% 48%;
+  min-height: 100dvh;
+  background: white;
 }
 
-.tagline {
-  color: var(--muted);
+.intro {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  padding: 2rem 8vw;
+  background-color: #fff2d8;
+}
+
+.intro h1 {
+  margin: clamp(2rem, 6vh, 5rem) 0 1.2rem;
+  color: #103f36;
+  font: bold clamp(3rem, 5.5vw, 6rem)/0.99 Georgia, serif;
+  letter-spacing: -0.055em;
+}
+
+.intro em {
+  display: block;
+  color: #c64311;
+}
+
+.intro p {
+  max-width: 24em;
+  font-size: clamp(1rem, 1.25vw, 1.25rem);
+  color: #574337;
+}
+
+.intro img {
+  width: 112%;
+  margin: 1rem -6% 0;
+  max-height: 42dvh;
+  object-fit: contain;
+  height: auto;
+  mask-image: radial-gradient(ellipse 65% 66%, black 72%, transparent 100%);
+}
+
+.auth-form {
+  width: min(400px, 85%);
+  margin: auto;
+  padding: 2rem 0;
+  display: grid;
+  gap: 1.35rem;
+}
+
+.auth-form h2 {
+  font: bold 2.3rem Georgia, serif;
+  color: #103f36;
+  letter-spacing: -0.04em;
+}
+
+.auth-form .primary {
+  margin-top: 0.4rem;
+  min-height: 3rem;
+}
+
+.demo {
+  display: grid;
+  gap: 0.85rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.35rem;
+}
+
+.demo h3 {
+  font-size: 1rem;
+}
+
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.demo-actions button {
+  flex: auto;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.food-mark {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  padding: 2px;
+  border-radius: 3px;
+  border: 1px solid;
+  color: #a75106;
+  background: radial-gradient(currentColor 40%, transparent 46%);
+}
+
+.food-mark.veg { color: var(--ok); }
+.food-mark.nonveg { color: var(--danger); }
+
+@media (max-width: 800px) {
+  .auth {
+    display: block;
+  }
+
+  .intro {
+    position: relative;
+    padding: 1.25rem 6%;
+    overflow: hidden;
+  }
+
+  .intro h1 {
+    font-size: clamp(1.8rem, 6.8vw, 3rem);
+    margin: 1.4rem 0 0.5rem;
+    z-index: 1;
+  }
+
+  .intro img {
+    position: absolute;
+    width: 47%;
+    right: -2%;
+    bottom: 2%;
+    margin: 0;
+  }
+
+  .intro p { display: none; }
+  .auth-form { padding: 1.5rem 0; gap: 1rem; }
+  .auth-form h2 { font-size: 1.8rem; }
 }
 
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
+  padding: 4px;
+  background: #f6f3ef;
+  border-radius: 999px;
+}
+
+.tabs button { background: transparent; border-color: transparent; }
+.tabs button[aria-pressed='true'] {
+  background: white;
+  color: #103f36;
+  border-color: #ede7df;
+  box-shadow: 0 2px 4px #2b222010;
 }
 
 .wide {
@@ -167,9 +294,9 @@
     padding: 0.6rem;
   }
 
-  .chat {
-    height: 80dvh;
-    min-height: 440px;
+  .workspace {
+    height: 78dvh;
+    min-height: 500px;
   }
 
   .side {
@@ -178,7 +305,12 @@
 
   .cart-link {
     display: inline;
+    font-size: 0.9rem;
   }
+
+  .header { position: sticky; top: 0; z-index: 2; }
+  .header nav { flex-wrap: wrap; }
+  #cart { scroll-margin-top: 8rem; }
 }
 
 @media (max-width: 480px) {

@@ -38,6 +38,10 @@ class GenieService {
         this.environment = environment;
     }
 
+    boolean configured() {
+        return properties.llmConfigured();
+    }
+
     // checked before any stream is opened, so these come back as ordinary HTTP errors
     void check(ChatRequest request) {
         if (request.message() == null || request.message().isBlank()) {
@@ -47,7 +51,7 @@ class GenieService {
             throw ApiException.badRequest("MESSAGE_TOO_LONG",
                     "Keep the message under " + MAX_MESSAGE_LENGTH + " characters");
         }
-        if (!properties.llmConfigured()) {
+        if (!configured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_NOT_CONFIGURED",
                     "Genie has no language model yet: set LLM_API_KEY and LLM_MODEL");
         }

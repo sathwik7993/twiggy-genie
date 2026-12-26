@@ -4,6 +4,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.twiggy.TestcontainersConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -126,10 +127,30 @@ class ChatFlowTest extends AgentTestSupport {
     }
 
     @Test
+    void keepsProviderReasoningOutOfRepliesAndToolHistory() {
+        var call = new AssistantMessage.ToolCall("call_cart", "function", "view_cart", "{}");
+        model.script.add(prompt -> AssistantMessage.builder().content("<reasoning>hidden\ntext</reasoning>")
+                .toolCalls(List.of(call)).build());
+        model.says("<reasoning>hidden</reasoning> Your cart is empty.");
+        String reply = chat(token(), null, "what is in my cart?");
+
+        assertThat((String) JsonPath.read(reply, "$.reply")).isEqualTo("Your cart is empty.");
+        assertThat(model.prompts.getLast().getInstructions()).filteredOn(AssistantMessage.class::isInstance)
+                .singleElement().satisfies(message -> assertThat(message.getText()).isEmpty());
+    }
+
+    @Test
+    void truncatedReasoningDoesNotBecomeAnAnswer() {
+        model.says("<reasoning>hidden");
+        String reply = chat(token(), null, "hello");
+        assertThat((String) JsonPath.read(reply, "$.reply")).isEqualTo(AgentLoop.GAVE_UP);
+    }
+
+    @Test
     void streamSendsEventsInOrder() {
         String token = token();
         model.calls("add_to_cart", "{\"dish_id\":\"D0001\"}");
-        model.says("Added, ₹343.");
+        model.says("<think>hidden</think>Added, ₹343.");
 
         var response = post(token, "/api/chat", "{\"message\":\"add a dosa\"}");
 
@@ -137,6 +158,7 @@ class ChatFlowTest extends AgentTestSupport {
         assertThat(response.body().lines().filter(l -> l.startsWith("event:")).map(l -> l.substring(6)))
                 .containsExactly("conversation", "tool_call", "tool_result", "cart", "delta", "done");
         assertThat(response.body()).contains("\"text\":\"Added, ₹343.\"", "\"item_count\":1", "\"tool_calls\":1");
+        assertThat(response.body()).doesNotContain("hidden");
     }
 
     @Test

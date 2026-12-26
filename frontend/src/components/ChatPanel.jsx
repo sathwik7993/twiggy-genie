@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useChat } from '../hooks/useChat'
 import { useVoice } from '../hooks/useVoice'
 import { textOf } from '../lib/messages'
 import Composer from './Composer'
@@ -7,8 +6,7 @@ import MessageBubble from './MessageBubble'
 import VoiceControls from './VoiceControls'
 import Welcome from './Welcome'
 
-export default function ChatPanel({ user, onCart, onOrder, onFailure }) {
-  const chat = useChat({ onCart, onOrder, onFailure })
+export default function ChatPanel({ user, chat, cart }) {
   const [draft, setDraft] = useState('')
   const inputRef = useRef(null)
   const listRef = useRef(null)
@@ -48,9 +46,9 @@ export default function ChatPanel({ user, onCart, onOrder, onFailure }) {
   else if (reply) announcement = reply.error?.message ?? textOf(reply)
 
   return (
-    <section className="chat card" aria-labelledby="chat-title">
+    <section className="chat" aria-labelledby="chat-title">
       <div className="card-head">
-        <h2 id="chat-title">Ask Genie</h2>
+        <h2 id="chat-title">Conversation</h2>
         <button type="button" onClick={chat.reset} disabled={chat.messages.length === 0}>
           New chat
         </button>
@@ -65,8 +63,10 @@ export default function ChatPanel({ user, onCart, onOrder, onFailure }) {
               <MessageBubble
                 key={message.id}
                 message={message}
+                cart={cart}
+                address={user.address}
                 // only the newest preview can be answered, older ones are stale
-                onQuickReply={message === last && !chat.busy ? send : undefined}
+                onQuickReply={message === last && !chat.busy && !message.error ? send : undefined}
               />
             ))}
           </ul>

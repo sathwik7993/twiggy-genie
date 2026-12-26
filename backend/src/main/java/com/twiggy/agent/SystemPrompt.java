@@ -68,7 +68,7 @@ class SystemPrompt {
         List<OrderView> recent = orders.recent(user).stream().limit(3).toList();
         if (recent.isEmpty()) return "none yet";
         return recent.stream()
-                .map(o -> "- " + name(o.restaurantName()) + " (" + o.restaurantId() + "): "
+                .map(o -> "- " + o.orderId() + " at " + name(o.restaurantName()) + " (" + o.restaurantId() + "): "
                         + o.items().stream()
                         .map(i -> i.quantity() + " x " + name(i.name()) + " (" + i.dishId() + ")")
                         .collect(Collectors.joining(", "))

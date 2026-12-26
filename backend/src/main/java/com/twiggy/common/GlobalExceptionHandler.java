@@ -8,6 +8,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -36,6 +38,18 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleBadJson(HttpMessageNotReadableException e) {
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of("BAD_REQUEST", "Request body is missing or not valid JSON", Map.of()));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ErrorResponse> handleBadParameter(MethodArgumentTypeMismatchException e) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of("INVALID_ARGUMENT", "Invalid value for " + e.getName(), Map.of()));
+    }
+
+    // A browser closing an SSE stream has already closed the response.
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    void disconnected(AsyncRequestNotUsableException e) {
+        log.debug("Stream disconnected: {}", e.getMessage());
     }
 
     // never leak stack traces or sql to the client

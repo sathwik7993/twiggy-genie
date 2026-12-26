@@ -7,6 +7,7 @@ import com.twiggy.common.ApiException;
 import com.twiggy.common.Geo;
 import com.twiggy.guardrail.FoodSafety;
 import com.twiggy.user.User;
+import com.twiggy.user.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,28 +24,21 @@ public class CartService {
     private final CartRepository carts;
     private final CatalogService catalog;
     private final FoodSafety safety;
+    private final UserService users;
 
-    public CartService(CartRepository carts, CatalogService catalog, FoodSafety safety) {
+    public CartService(CartRepository carts, CatalogService catalog, FoodSafety safety, UserService users) {
         this.carts = carts;
         this.catalog = catalog;
         this.safety = safety;
+        this.users = users;
     }
 
     // Every rule for "can this go in the cart" lives here, in this order.
-    public CartView add(User user, String dishId, int quantity, boolean replaceCart) {
+    public CartView add(long userId, String dishId, int quantity, boolean replaceCart) {
         checkQuantity(quantity);
+        User user = users.lockForUpdate(userId);
         Dish dish = catalog.dish(dishId);
-        Restaurant restaurant = catalog.restaurant(dish.getRestaurantId());
-
-        if (!restaurant.isOpen()) {
-            throw ApiException.rejected("RESTAURANT_CLOSED", restaurant.getName() + " is closed right now",
-                    Map.of("restaurant_id", restaurant.getId()));
-        }
-        if (!restaurant.getCity().equalsIgnoreCase(user.getCity())) {
-            throw ApiException.rejected("OUT_OF_DELIVERY_AREA",
-                    restaurant.getName() + " is in " + restaurant.getCity() + ", you are in " + user.getCity(),
-                    Map.of("restaurant_id", restaurant.getId()));
-        }
+        Restaurant restaurant = catalog.requireDelivery(user, dish.getRestaurantId());
         safety.requireSafe(user, dish); // diet + allergens, never skipped
 
         Cart cart = cartOf(user);
@@ -63,7 +57,8 @@ public class CartService {
     }
 
     // sets the quantity of a dish already in the cart; 0 removes it
-    public CartView setQuantity(User user, String dishId, int quantity) {
+    public CartView setQuantity(long userId, String dishId, int quantity) {
+        User user = users.lockForUpdate(userId);
         Cart cart = cartOf(user);
         Dish dish = catalog.dish(dishId);
         CartItem item = cart.find(dish.getId())
@@ -72,12 +67,15 @@ public class CartService {
             cart.remove(dish.getId());
         } else {
             checkQuantity(quantity);
+            catalog.requireDelivery(user, dish.getRestaurantId());
+            safety.requireSafe(user, dish);
             item.setQuantity(quantity);
         }
         return view(user, cart);
     }
 
-    public CartView clear(User user) {
+    public CartView clear(long userId) {
+        User user = users.lockForUpdate(userId);
         Cart cart = cartOf(user);
         cart.clear();
         return view(user, cart);

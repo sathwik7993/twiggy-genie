@@ -1,8 +1,6 @@
 import { rupees } from '../lib/format'
 
-// The buttons only send "yes" or "no" as a normal message. The server is what enforces
-// confirmation, so nothing here can place an order on its own.
-export default function PreviewCard({ preview, onReply }) {
+export default function PreviewCard({ preview, onReply, second }) {
   return (
     <section className="preview" aria-label="Order preview">
       <h3>Check your order · {preview.restaurant_name}</h3>
@@ -24,18 +22,20 @@ export default function PreviewCard({ preview, onReply }) {
       <p>Deliver to: {preview.delivery_address || 'no address saved'}</p>
 
       {preview.requires_high_value_confirmation && (
-        <p className="warning">High value order: you will be asked to confirm the amount again.</p>
+        <p className="warning" role="status">{second
+          ? `Confirm the full amount of ${rupees(preview.total)} a second time to place this order.`
+          : 'Orders above ₹2,000 need a second confirmation.'}</p>
       )}
       {preview.over_budget && <p className="warning">This is over your budget of {rupees(preview.budget)}.</p>}
 
-      <div className="actions">
+      {onReply && <div className="actions">
         <button type="button" className="primary" disabled={!onReply} onClick={() => onReply('yes')}>
           Yes, place order
         </button>
         <button type="button" disabled={!onReply} onClick={() => onReply('no, I want to change something')}>
           No, change something
         </button>
-      </div>
+      </div>}
     </section>
   )
 }

@@ -7,6 +7,7 @@ import com.twiggy.guardrail.Allergens;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -66,9 +67,17 @@ public class UserService {
                 .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "User not found"));
     }
 
+    // The user row exists even before the first cart. Hold it until the caller's
+    // transaction ends so edits, profile changes and checkout see each other in order.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User lockForUpdate(long userId) {
+        return users.findLockedById(userId)
+                .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "User not found"));
+    }
+
     @Transactional
     public User updateProfile(Long userId, ProfileInput profile) {
-        User user = get(userId);
+        User user = lockForUpdate(userId);
         applyProfile(user, profile);
         return user;
     }
@@ -89,7 +98,8 @@ public class UserService {
         Cities.Point centre = Cities.centre(city);
         double lat = p.lat() != null ? p.lat() : centre.lat();
         double lng = p.lng() != null ? p.lng() : centre.lng();
-        if (Geo.distanceKm(lat, lng, centre.lat(), centre.lng()) > MAX_KM_FROM_CITY_CENTRE) {
+        if (!Double.isFinite(lat) || !Double.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180
+                || Geo.distanceKm(lat, lng, centre.lat(), centre.lng()) > MAX_KM_FROM_CITY_CENTRE) {
             throw ApiException.badRequest("ADDRESS_OUTSIDE_CITY", "Delivery location is not inside " + city);
         }
         String address = p.address() == null || p.address().isBlank() ? city + " city centre" : p.address().trim();

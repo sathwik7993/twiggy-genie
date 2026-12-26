@@ -1,5 +1,5 @@
 import { replyStats } from '../lib/format'
-import { previewOf } from '../lib/messages'
+import { previewOf, matchesCart } from '../lib/messages'
 import PreviewCard from './PreviewCard'
 import ToolCallChip from './ToolCallChip'
 
@@ -8,7 +8,7 @@ function withBold(text) {
   return text.split(/\*\*(.+?)\*\*/g).map((piece, i) => (i % 2 ? <strong key={i}>{piece}</strong> : piece))
 }
 
-export default function MessageBubble({ message, onQuickReply }) {
+export default function MessageBubble({ message, onQuickReply, cart, address }) {
   if (message.role === 'user') {
     return (
       <li className="message from-user">
@@ -36,7 +36,8 @@ export default function MessageBubble({ message, onQuickReply }) {
           <span /><span /><span />
         </div>
       )}
-      {preview && <PreviewCard preview={preview} onReply={onQuickReply} />}
+      {preview && <PreviewCard preview={preview}
+        onReply={matchesCart(preview, cart, address) ? onQuickReply : undefined} />}
       {message.error && <p className="error">{message.error.message}</p>}
       {message.stats && <p className="stats">{replyStats(message.stats)}</p>}
     </li>

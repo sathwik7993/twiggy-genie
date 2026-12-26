@@ -29,12 +29,12 @@ public class OrderController {
 
     @PostMapping("/preview")
     public PreviewView preview(@AuthenticationPrincipal Long userId) {
-        return orders.preview(users.get(userId));
+        return orders.preview(userId);
     }
 
     @PostMapping
     public OrderView place(@AuthenticationPrincipal Long userId, @RequestBody PlaceRequest r) {
-        return orders.place(users.get(userId), r.confirmationId(), Boolean.TRUE.equals(r.confirmHighValue()));
+        return orders.place(userId, r.confirmationId(), Boolean.TRUE.equals(r.confirmHighValue()));
     }
 
     @GetMapping

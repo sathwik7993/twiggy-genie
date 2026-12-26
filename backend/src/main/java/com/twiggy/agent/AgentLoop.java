@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 // One user turn: ask the model, run the tools it wants, give it the results, repeat until it
 // answers in words. We drive this ourselves so every tool call passes the ConfirmationGate.
@@ -32,6 +33,8 @@ class AgentLoop {
     static final String GAVE_UP = "Sorry, I could not finish that. Could you say it again in a simpler way?";
 
     private static final Logger log = LoggerFactory.getLogger(AgentLoop.class);
+    // Bedrock can put reasoning inline, even on tool calls. Discard an unfinished block through EOF.
+    private static final Pattern REASONING = Pattern.compile("(?is)<(reasoning|think)>.*?(?:</\\1>|\\z)");
 
     record Outcome(String reply, List<ChatReply.ToolTrace> toolCalls, AgentEvent.Usage usage) {}
 
@@ -63,7 +66,7 @@ class AgentLoop {
 
             AssistantMessage answer = response.getResult() == null ? new AssistantMessage("")
                     : response.getResult().getOutput();
-            String text = answer.getText() == null ? "" : answer.getText().strip();
+            String text = answer.getText() == null ? "" : REASONING.matcher(answer.getText()).replaceAll("").strip();
             boolean wantsTools = toolsAllowed && answer.hasToolCalls();
             if (text.isEmpty() && !wantsTools) text = GAVE_UP;
             if (!text.isEmpty()) {
@@ -79,7 +82,7 @@ class AgentLoop {
                 responses.add(runTool(call, mcp, gate, sink, traces));
             }
             // added together: an API rejects history where a tool call has no result
-            turn.add(answer);
+            turn.add(answer.mutate().content(text).build());
             turn.add(ToolResponseMessage.builder().responses(responses).build());
         }
         return new Outcome(String.join("\n", replies), traces, new AgentEvent.Usage(inputTokens, outputTokens));
@@ -114,7 +117,7 @@ class AgentLoop {
         if (!result.isError()) {
             switch (call.name()) {
                 case "add_to_cart", "update_cart_item", "clear_cart" -> sink.send(AgentEvent.cart(result.body()));
-                case "place_order" -> sink.send(AgentEvent.order(result.body()));
+                case "place_order", "cancel_order" -> sink.send(AgentEvent.order(result.body()));
                 default -> { }
             }
         }

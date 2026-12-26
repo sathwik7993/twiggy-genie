@@ -68,6 +68,15 @@ class ConfirmationGateTest {
     }
 
     @Test
+    void aFailedTurnCannotLeaveAnUnseenPreviewReadyToConfirm() {
+        gate.startTurn("one dosa");
+        preview("cnf_1", 343);
+        // Provider failed before endTurn.
+        gate.startTurn("yes");
+        assertThat(place("cnf_1").allowed()).isFalse();
+    }
+
+    @Test
     void aYesThatGenieNeverAnsweredDoesNotCountTwice() {
         previewTurn("cnf_1", 2058);
         gate.startTurn("yes"); // the model failed, so endTurn never happens
@@ -83,7 +92,34 @@ class ConfirmationGateTest {
         answer("no wait");
         gate.startTurn("yes");
 
-        assertThat(place("cnf_1").errorCode()).isEqualTo("SECOND_CONFIRMATION_REQUIRED");
+        assertThat(place("cnf_1").errorCode()).isEqualTo("USER_CONFIRMATION_REQUIRED");
+    }
+
+    @Test
+    void aLaterYesCannotReviveADeclinedPreview() {
+        previewTurn("cnf_1", 343);
+        answer("no, I want to change something");
+        gate.startTurn("yes");
+        assertThat(place("cnf_1").allowed()).isFalse();
+    }
+
+    @Test
+    void destructiveToolsRequireAnExplicitRequestForTheRightTarget() {
+        var order = Map.<String, Object>of("order_id", "TWG12345678");
+        var dish = Map.<String, Object>of("dish_id", "D0001", "replace_cart", true);
+        gate.startTurn("track my order TWG12345678");
+        assertThat(gate.check("cancel_order", order).allowed()).isFalse();
+        assertThat(gate.check("clear_cart", Map.of()).allowed()).isFalse();
+        assertThat(gate.check("add_to_cart", dish).allowed()).isFalse();
+        gate.startTurn("cancel TWG12345679");
+        assertThat(gate.check("cancel_order", order).allowed()).isFalse();
+        gate.startTurn("Cancel order TWG12345678");
+        assertThat(gate.check("cancel_order", order).allowed()).isTrue();
+        gate.startTurn("please clear my cart");
+        assertThat(gate.check("clear_cart", Map.of()).allowed()).isTrue();
+        gate.startTurn("replace cart with D0001");
+        assertThat(gate.check("add_to_cart", dish).allowed()).isTrue();
+        assertThat(gate.check("add_to_cart", Map.of("replace_cart", "true", "dish_id", "D0002")).allowed()).isFalse();
     }
 
     @Test
@@ -131,14 +167,15 @@ class ConfirmationGateTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"yes", "Yeah!", "yep", "confirm", "place it", "go ahead", "OK", "okay sure", "haan", "ha",
-            "theek hai", "kar do", "yes, I confirm the amount"})
+            "theek hai", "kar do", "yes, I confirm the amount", "हाँ", "हां, कर दो", "Yes, please place it!"})
     void countsAsYes(String message) {
         assertThat(ConfirmationGate.isYes(message)).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"no", "don't place it", "don’t", "not now, ok?", "ok wait", "yes but change the dosa",
-            "cancel kar do", "nahi", "mat karo", "is it ok to add a coke?", "what is the eta", "hmm", "that was okayish"})
+            "cancel kar do", "nahi", "mat karo", "is it ok to add a coke?", "what is the eta", "hmm", "that was okayish",
+            "sure, tell me more", "yes, make it two", "yes if it arrives by 8", "I didn't confirm", "can you confirm"})
     void doesNotCountAsYes(String message) {
         assertThat(ConfirmationGate.isYes(message)).isFalse();
     }

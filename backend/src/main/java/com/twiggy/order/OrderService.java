@@ -11,6 +11,7 @@ import com.twiggy.common.ApiException;
 import com.twiggy.common.Geo;
 import com.twiggy.guardrail.FoodSafety;
 import com.twiggy.user.User;
+import com.twiggy.user.UserService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +43,7 @@ public class OrderService {
     private final OrderPreviewRepository previews;
     private final OrderRepository orders;
     private final CartService carts;
+    private final UserService users;
     private final CatalogService catalog;
     private final FoodSafety safety;
     private final Clock clock;
@@ -49,12 +51,13 @@ public class OrderService {
     private final double timeScale;
 
     public OrderService(OrderPreviewRepository previews, OrderRepository orders, CartService carts,
-                        CatalogService catalog, FoodSafety safety, Clock clock,
+                        CatalogService catalog, FoodSafety safety, Clock clock, UserService users,
                         @Value("${twiggy.orders.preview-ttl-minutes:10}") int previewTtlMinutes,
                         @Value("${twiggy.orders.time-scale:1}") double timeScale) {
         this.previews = previews;
         this.orders = orders;
         this.carts = carts;
+        this.users = users;
         this.catalog = catalog;
         this.safety = safety;
         this.clock = clock;
@@ -64,7 +67,8 @@ public class OrderService {
 
     // Step 1 of 2. Checks everything, freezes the cart with a hash, and hands out a
     // short-lived confirmation id. Nothing is ordered yet.
-    public PreviewView preview(User user) {
+    public PreviewView preview(long userId) {
+        User user = users.lockForUpdate(userId);
         Cart cart = carts.cartOf(user);
         if (cart.isEmpty()) {
             throw ApiException.rejected("CART_EMPTY", "Your cart is empty, add something first", null);
@@ -75,7 +79,7 @@ public class OrderService {
         Instant now = Instant.now(clock);
         boolean highValue = view.total() > HIGH_VALUE_THRESHOLD;
         String confirmationId = "cnf_" + randomToken(18);
-        previews.save(new OrderPreview(confirmationId, user.getId(), cart.getRestaurantId(), cartHash(cart),
+        previews.save(new OrderPreview(confirmationId, user.getId(), cart.getRestaurantId(), cartHash(user, cart),
                 view.total(), highValue, now, now.plus(previewTtl)));
 
         String nextStep = highValue
@@ -88,10 +92,11 @@ public class OrderService {
 
     // Step 2 of 2. Refuses unless the confirmation id is this user's, unused, unexpired,
     // and the cart is exactly what was previewed.
-    public OrderView place(User user, String confirmationId, boolean confirmHighValue) {
+    public OrderView place(long userId, String confirmationId, boolean confirmHighValue) {
         if (confirmationId == null || confirmationId.isBlank()) {
             throw ApiException.badRequest("CONFIRMATION_REQUIRED", "Call preview_order first and pass its confirmation_id");
         }
+        User user = users.lockForUpdate(userId);
         Instant now = Instant.now(clock);
         // another user's id gives the same answer as an unknown id
         OrderPreview preview = previews.findByConfirmationIdAndUserId(confirmationId.trim(), user.getId())
@@ -108,8 +113,8 @@ public class OrderService {
                     Map.of("expired_at", preview.getExpiresAt().toString()));
         }
         Cart cart = carts.cartOf(user);
-        if (cart.isEmpty() || !cartHash(cart).equals(preview.getCartHash())) {
-            throw ApiException.conflict("CART_CHANGED", "The cart changed after the preview, call preview_order again", null);
+        if (cart.isEmpty() || !cartHash(user, cart).equals(preview.getCartHash())) {
+            throw ApiException.conflict("CART_CHANGED", "Cart or delivery details changed. Review the order again.", null);
         }
         if (preview.isHighValue() && !confirmHighValue) {
             throw ApiException.rejected("HIGH_VALUE_CONFIRMATION_REQUIRED",
@@ -123,7 +128,7 @@ public class OrderService {
             throw ApiException.conflict("CONFIRMATION_ALREADY_USED", "This confirmation was already used", null);
         }
         Order order = createOrder(user, cart, preview, now);
-        carts.clear(user);
+        carts.clear(userId);
         return view(order, now);
     }
 
@@ -158,11 +163,7 @@ public class OrderService {
     }
 
     private void recheckCart(User user, Cart cart) {
-        Restaurant restaurant = catalog.restaurant(cart.getRestaurantId());
-        if (!restaurant.isOpen()) {
-            throw ApiException.rejected("RESTAURANT_CLOSED", restaurant.getName() + " is closed right now",
-                    Map.of("restaurant_id", restaurant.getId()));
-        }
+        catalog.requireDelivery(user, cart.getRestaurantId());
         for (CartItem item : cart.getItems()) {
             safety.requireSafe(user, catalog.dish(item.getDishId()));
         }
@@ -195,12 +196,15 @@ public class OrderService {
                 OrderTimeline.steps(order, now, timeScale), order.getCancelledAt(), order.getCancelReason());
     }
 
-    // same items and quantities from the same restaurant -> same hash
-    static String cartHash(Cart cart) {
+    // Bind approval to the priced lines and destination. A new cart with identical
+    // dishes gets new line ids, so a second preview cannot buy those dishes again.
+    private String cartHash(User user, Cart cart) {
         String canonical = cart.getRestaurantId() + "|" + cart.getItems().stream()
                 .sorted(Comparator.comparing(CartItem::getDishId))
-                .map(i -> i.getDishId() + ":" + i.getQuantity())
-                .collect(Collectors.joining(","));
+                .map(i -> i.getId() + ":" + i.getDishId() + ":" + i.getQuantity()
+                        + ":" + catalog.dish(i.getDishId()).getPrice())
+                .collect(Collectors.joining(",")) + "|" + user.getCity() + "|" + user.getLat()
+                + "|" + user.getLng() + "|" + user.getAddress();
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);

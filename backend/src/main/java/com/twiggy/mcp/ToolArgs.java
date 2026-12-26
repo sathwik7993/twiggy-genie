@@ -31,11 +31,13 @@ final class ToolArgs {
     Integer integer(String name) {
         Object v = raw.get(name);
         if (v == null) return null;
-        if (v instanceof Number n) {
-            if (n.doubleValue() != Math.floor(n.doubleValue())) throw invalid(name, "a whole number");
-            return n.intValue();
+        if (v instanceof Number || v instanceof String) {
+            try {
+                return new java.math.BigDecimal(v.toString().trim()).intValueExact();
+            } catch (NumberFormatException | ArithmeticException e) {
+                throw invalid(name, "a whole number in range");
+            }
         }
-        if (v instanceof String s && s.trim().matches("-?\\d+")) return Integer.parseInt(s.trim());
         throw invalid(name, "a whole number");
     }
 

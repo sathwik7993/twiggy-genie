@@ -52,6 +52,33 @@ class SearchApiTest extends ApiTestSupport {
     }
 
     @Test
+    void invalidFiltersAreClientErrors() throws Exception {
+        String token = signup("veg", "[]", "Bengaluru");
+        assertThat(getAs(token, "/api/restaurants?max_price=cheap")
+                .andReturn().getResponse().getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void sortsTheWholeMenuBeforePickingTheFiveDishesToShow() throws Exception {
+        String token = signup("nonveg", "[]", "Bengaluru");
+        String url = "/api/restaurants?query=Chaat Hub 1&sort_by=";
+        String cheap = getAs(token, url + "price").andReturn().getResponse().getContentAsString();
+        List<Integer> prices = JsonPath.read(cheap, "$[0].dishes[*].price");
+        assertThat(prices).hasSize(5).isSorted().startsWith(228);
+        String quick = getAs(token, url + "eta").andReturn().getResponse().getContentAsString();
+        List<Integer> prep = JsonPath.read(quick, "$[0].dishes[*].prep_minutes");
+        assertThat(prep).hasSize(5).isSorted().startsWith(10);
+    }
+
+    @Test
+    void aPartialRestaurantNameDoesNotMatchUnrelatedDishes() throws Exception {
+        String token = signup("nonveg", "[]", "Bengaluru");
+        String json = getAs(token, "/api/restaurants?query=  dosa!").andReturn().getResponse().getContentAsString();
+        List<String> names = JsonPath.read(json, "$[*].dishes[*].name");
+        assertThat(names).isNotEmpty().allMatch(n -> n.toLowerCase().contains("dosa"));
+    }
+
+    @Test
     void searchFindsDishByPartialName() throws Exception {
         String token = signup("nonveg", "[]", "Mumbai");
         String json = getAs(token, "/api/restaurants?query=chicken biryani").andReturn().getResponse().getContentAsString();

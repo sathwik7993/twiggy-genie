@@ -8,6 +8,16 @@ internet --443--> caddy --> app (Spring Boot: UI, /api, /mcp) --> db (Postgres)
 
 Only Caddy is reachable from outside. The app and the database talk over Docker's private network.
 
+### Genie on Azure
+
+The Azure app calls Amazon Bedrock over outbound HTTPS. For the tested model, set
+`LLM_BASE_URL=https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1` and
+`LLM_MODEL=openai.gpt-oss-120b-1:0`. Set the price variables to match your account.
+Before enabling chat, supply `LLM_API_KEY` through the deployment's secret configuration
+and arrange rotation. The application reads this value at startup, so recreate the app
+container when the key changes. Keep the local 45-minute test key and personal AWS login
+off the VM. Verify chat again after rotation.
+
 ## 1. Create the VM
 
 In the [Azure portal](https://portal.azure.com), choose **Create a resource > Virtual machine**.

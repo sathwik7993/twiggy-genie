@@ -52,7 +52,7 @@ public class CatalogService {
             double km = distanceKm(user, r);
             // restaurant names in the data do not match what they serve ("Dosa Junction" sells
             // desserts), so a name only counts when the whole query is the restaurant's name
-            boolean nameMatch = !words.isEmpty() && containsAll(r.getName().toLowerCase(), words);
+            boolean nameMatch = !words.isEmpty() && queryWords(r.getName()).equals(words);
             String cuisine = r.getCuisine().toLowerCase();
             List<Dish> matching = new ArrayList<>();
             int hidden = 0;
@@ -64,7 +64,7 @@ public class CatalogService {
             if (matching.isEmpty()) {
                 continue;
             }
-            matching.sort(Comparator.comparingDouble(Dish::getRating).reversed());
+            matching.sort(dishOrder(c.sortBy()));
             List<DishView> top = matching.stream().limit(DISHES_PER_RESULT).map(d -> toView(user, d, km)).toList();
             int fastest = top.stream().mapToInt(DishView::etaMinutes).min().orElse(0);
             results.add(toView(r, km, fastest, top, hidden));
@@ -87,12 +87,26 @@ public class CatalogService {
     }
 
     public Restaurant restaurant(String id) {
-        return restaurants.findById(normaliseId(id))
+        return restaurants.findById(normaliseId(id, 'R', 3))
                 .orElseThrow(() -> ApiException.notFound("RESTAURANT_NOT_FOUND", "No restaurant with id " + id));
     }
 
+    public Restaurant requireDelivery(User user, String id) {
+        Restaurant r = restaurant(id);
+        if (!r.isOpen()) {
+            throw ApiException.rejected("RESTAURANT_CLOSED", r.getName() + " is closed right now",
+                    Map.of("restaurant_id", r.getId()));
+        }
+        if (!r.getCity().equalsIgnoreCase(user.getCity())) {
+            throw ApiException.rejected("OUT_OF_DELIVERY_AREA",
+                    r.getName() + " is in " + r.getCity() + ", you are in " + user.getCity(),
+                    Map.of("restaurant_id", r.getId()));
+        }
+        return r;
+    }
+
     public Dish dish(String id) {
-        return dishes.findById(normaliseId(id))
+        return dishes.findById(normaliseId(id, 'D', 4))
                 .orElseThrow(() -> ApiException.notFound("DISH_NOT_FOUND", "No dish with id " + id));
     }
 
@@ -124,9 +138,12 @@ public class CatalogService {
         return words.stream().allMatch(w -> dishText.contains(w) || cuisine.contains(w));
     }
 
-    private static boolean containsAll(String text, List<String> words) {
-        List<String> textWords = queryWords(text);
-        return textWords.containsAll(words);
+    private static Comparator<Dish> dishOrder(String sortBy) {
+        Comparator<Dish> rating = Comparator.comparingDouble(Dish::getRating).reversed().thenComparing(Dish::getId);
+        if ("price".equalsIgnoreCase(sortBy)) return Comparator.comparingInt(Dish::getPrice).thenComparing(rating);
+        // Travel time is the same for every dish at this restaurant.
+        if ("eta".equalsIgnoreCase(sortBy)) return Comparator.comparingInt(Dish::getPrepMinutes).thenComparing(rating);
+        return rating;
     }
 
     private static Comparator<RestaurantView> comparator(String sortBy) {
@@ -142,19 +159,17 @@ public class CatalogService {
     static List<String> queryWords(String query) {
         if (query == null || query.isBlank()) return List.of();
         return Arrays.stream(query.toLowerCase().split("[^a-z0-9]+"))
-                .filter(w -> w.length() > 1 || Character.isDigit(w.charAt(0)))
+                .filter(w -> !w.isEmpty() && (w.length() > 1 || Character.isDigit(w.charAt(0))))
                 .map(w -> w.length() > 3 && w.endsWith("s") ? w.substring(0, w.length() - 1) : w)
                 .toList();
     }
 
     // accept "r1", "R001", "1" style ids from humans and LLMs
-    static String normaliseId(String id) {
+    private static String normaliseId(String id, char prefix, int width) {
         if (id == null) return "";
         String s = id.trim().toUpperCase();
-        if (s.matches("[RD]\\d+")) {
-            int width = s.charAt(0) == 'R' ? 3 : 4;
-            return s.charAt(0) + String.format("%0" + width + "d", Integer.parseInt(s.substring(1)));
-        }
-        return s;
+        String digits = s.startsWith(String.valueOf(prefix)) ? s.substring(1) : s;
+        if (digits.length() > width || !digits.matches("[0-9]+")) return s;
+        return prefix + "0".repeat(width - digits.length()) + digits;
     }
 }

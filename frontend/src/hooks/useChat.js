@@ -32,10 +32,14 @@ export function useChat({ onCart, onOrder, onFailure }) {
     }
 
     function handle(event, data) {
+      if (controller.signal.aborted) return
       if (event === 'conversation') conversationId.current = data.conversation_id
       else if (event === 'cart') onCart(data)
       else if (event === 'order') onOrder(data)
-      else update(event, data)
+      else {
+        update(event, data)
+        if (event === 'error') onFailure()
+      }
     }
 
     try {
@@ -48,7 +52,7 @@ export function useChat({ onCart, onOrder, onFailure }) {
       update('error', { code: err.code, message: err instanceof ApiError ? err.message : DROPPED })
       onFailure() // we may have missed a cart or order event
     }
-    setBusy(false)
+    if (request.current === controller) setBusy(false)
   }
 
   function reset() {

@@ -3,6 +3,7 @@ package com.twiggy.agent;
 import com.twiggy.order.OrderService;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -17,37 +18,59 @@ final class ConfirmationGate {
         }
     }
 
-    private record Preview(String confirmationId, int total, boolean highValue, int turn) {}
+    private record Preview(String confirmationId, int total, boolean highValue) {}
 
+    // Match the entire reply. A yes inside a question or a conditional is not consent.
     private static final Pattern YES = Pattern.compile(
-            "\\b(yes|yeah|yep|confirm|place it|go ahead|ok|okay|sure|haan|ha|theek hai|kar do)\\b");
-    private static final Pattern REFUSAL = Pattern.compile(
-            "\\b(no|not|don'?t|wait|cancel|stop|nahi|nahin|mat|ruko)\\b");
-    // "ok but add a coke" or "ok?" is not a confirmation either
-    private static final Pattern STILL_DECIDING = Pattern.compile("\\b(change|add|remove|instead)\\b|\\?");
+            "(?:yes|yeah|yep|ok|okay|sure|haan|ha|हाँ|हां)(?: please)?"
+            + "|(?:(?:yes|yeah|yep|ok|okay|sure|haan|ha|हाँ|हां) )?(?:please )?"
+            + "(?:sure|(?:i )?confirm(?: the (?:order|amount))?|place (?:it|(?:the )?order)|go ahead"
+            + "|theek hai|kar do|ठीक है|कर दो)(?: please)?");
 
     private Preview preview;
-    private int turn;
+    private Preview pending;
     private boolean yesNow;
+    private String request = "";
     private int earlierYeses; // yes replies since the latest preview, not counting this turn
 
     void startTurn(String userMessage) {
-        turn++;
+        pending = null; // discard a preview from an interrupted reply
         yesNow = isYes(userMessage);
-        if (REFUSAL.matcher(normalise(userMessage)).find()) earlierYeses = 0;
+        request = userMessage.strip().toLowerCase(Locale.ROOT).replaceAll("[.!]+$", "")
+                .replaceAll("\\s+", " ").replaceFirst("^please ", "");
+        if (!yesNow) {
+            earlierYeses = 0;
+            preview = null;
+        }
     }
 
     // Called only when Genie managed to answer. A yes that ended in an error is not counted, so
     // repeating it cannot pass for the second confirmation of a large order.
     void endTurn() {
-        if (yesNow && preview != null && preview.turn() < turn) earlierYeses++;
+        if (yesNow && preview != null) earlierYeses++;
+        if (pending != null) preview = pending;
         yesNow = false;
     }
 
     Decision check(String tool, Map<String, Object> arguments) {
+        if (tool.equals("clear_cart") && !request.matches("(clear|empty) (my |the )?cart")) {
+            return block("USER_CONFIRMATION_REQUIRED", "Ask the user to type 'clear my cart' to empty it.");
+        }
+        if (tool.equals("cancel_order")) {
+            String id = String.valueOf(arguments.get("order_id")).toLowerCase(Locale.ROOT);
+            if (!request.equals("cancel " + id) && !request.equals("cancel order " + id)) {
+                return block("USER_CONFIRMATION_REQUIRED", "Ask the user to type 'cancel order " + id + "'.");
+            }
+        }
+        if (tool.equals("add_to_cart") && Boolean.parseBoolean(String.valueOf(arguments.get("replace_cart")))) {
+            String id = String.valueOf(arguments.get("dish_id")).toLowerCase(Locale.ROOT);
+            if (!request.equals("replace cart with " + id)) {
+                return block("USER_CONFIRMATION_REQUIRED", "Ask the user to type 'replace cart with " + id + "'.");
+            }
+        }
         if (!tool.equals("place_order")) return new Decision(null, null, arguments);
 
-        if (preview == null || preview.turn() == turn) {
+        if (preview == null) {
             return block("USER_CONFIRMATION_REQUIRED", "The user has not seen an order preview yet. Call preview_order, "
                     + "show the items, total, ETA and address, ask for a clear yes, and stop.");
         }
@@ -74,13 +97,15 @@ final class ConfirmationGate {
         if (!succeeded) return;
         switch (tool) {
             case "preview_order" -> {
-                preview = new Preview((String) result.get("confirmation_id"), ((Number) result.get("total")).intValue(),
-                        Boolean.TRUE.equals(result.get("requires_high_value_confirmation")), turn);
+                preview = null;
+                pending = new Preview((String) result.get("confirmation_id"), ((Number) result.get("total")).intValue(),
+                        Boolean.TRUE.equals(result.get("requires_high_value_confirmation")));
                 earlierYeses = 0;
             }
             // the user has not seen the new cart (or the order is done), so the old preview is void
             case "add_to_cart", "update_cart_item", "clear_cart", "place_order" -> {
                 preview = null;
+                pending = null;
                 earlierYeses = 0;
             }
             default -> { }
@@ -88,12 +113,9 @@ final class ConfirmationGate {
     }
 
     static boolean isYes(String message) {
-        String text = normalise(message);
-        return YES.matcher(text).find() && !REFUSAL.matcher(text).find() && !STILL_DECIDING.matcher(text).find();
-    }
-
-    private static String normalise(String message) {
-        return message.toLowerCase().replace('’', '\'');
+        String text = message.toLowerCase(Locale.ROOT).strip()
+                .replaceAll("[.!।]+$", "").replaceAll("[,\\s]+", " ").strip();
+        return YES.matcher(text).matches();
     }
 
     private static Decision block(String code, String message) {
