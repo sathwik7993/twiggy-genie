@@ -31,6 +31,8 @@ class AgentLoop {
 
     static final int MAX_TOOL_ROUNDS = 8;
     static final String GAVE_UP = "Sorry, I could not finish that. Could you say it again in a simpler way?";
+    private static final String NO_MATCHES = "I couldn’t find a dish that matches this search and your profile restrictions. "
+            + "Would you like me to look for an alternative?";
 
     private static final Logger log = LoggerFactory.getLogger(AgentLoop.class);
     // Bedrock can put reasoning inline, even on tool calls. Discard an unfinished block through EOF.
@@ -68,7 +70,7 @@ class AgentLoop {
                     : response.getResult().getOutput();
             String text = answer.getText() == null ? "" : REASONING.matcher(answer.getText()).replaceAll("").strip();
             boolean wantsTools = toolsAllowed && answer.hasToolCalls();
-            if (!wantsTools) text = gate.checkoutReply(text);
+            if (!wantsTools) text = gate.checkoutReply(onlyEmptySearches(traces) ? NO_MATCHES : text);
             if (text.isEmpty() && !wantsTools) text = GAVE_UP;
             if (!text.isEmpty()) {
                 replies.add(text);
@@ -85,8 +87,20 @@ class AgentLoop {
             // added together: an API rejects history where a tool call has no result
             turn.add(answer.mutate().content(text).build());
             turn.add(ToolResponseMessage.builder().responses(responses).build());
+            if (traces.size() >= 3 && onlyEmptySearches(traces)) {
+                turn.add(new AssistantMessage(NO_MATCHES));
+                replies.add(NO_MATCHES);
+                sink.send(AgentEvent.delta(NO_MATCHES));
+                break;
+            }
         }
         return new Outcome(String.join("\n", replies), traces, new AgentEvent.Usage(inputTokens, outputTokens));
+    }
+
+    private boolean onlyEmptySearches(List<ChatReply.ToolTrace> traces) {
+        return !traces.isEmpty() && traces.stream().allMatch(call ->
+                call.name().equals("search_restaurants") && !call.isError()
+                        && call.result().get("count") instanceof Number count && count.intValue() == 0);
     }
 
     private ToolResponseMessage.ToolResponse runTool(AssistantMessage.ToolCall call, McpToolClient mcp,
