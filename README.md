@@ -6,18 +6,20 @@ Find a meal, review the bill and track a simulated delivery. Use the web app, as
 
 **Local demo** · [Web app](http://127.0.0.1:5173) · [Health check](http://127.0.0.1:8080/api/health)
 
-**Public deployment** · Azure is the hosting target. No verified public URL yet. Orders and deliveries are simulated.
+**[Open Twiggy Genie](https://twiggy-genie-7993.indiasouthcentral.cloudapp.azure.com/)** · [Public health check](https://twiggy-genie-7993.indiasouthcentral.cloudapp.azure.com/api/health) · Azure India South Central. Orders and deliveries are simulated.
+
+Choose **Veg · No peanuts** or **Non-veg** for an immediate demo. No shared password is needed.
 
 ## Competition feature status
 
-| Area | Implemented and checked locally | Remaining verification |
+| Area | Implementation | Public verification |
 |---|---|---|
-| M1 · Accounts | Sign up, log in, edit delivery details, diet, allergens and budget. Each demo starts with its own cart and orders. | Incognito access on Azure |
-| M2 · Commerce | Profile-based diet filtering, cuisine, price, rating and ETA. Browse, review, place, track and cancel simulated orders. | Public checkout and tracking |
-| M3 · MCP | MCP Inspector CLI 2.21.0 discovered 11 tools with input and output schemas. All eight required tools ran over authenticated Streamable HTTP. A fabricated confirmation ID was rejected. | Repeat against the public endpoint |
-| M4 · Genie | Natural-language search, cart edits, clarification and approval over the same MCP tools | Live multi-turn edits and ambiguous requests |
-| M5 · Guardrails | Java checks diet, allergens, confirmation and high-value approval. Restaurant descriptions are treated as untrusted data. | Repeat adversarial cases on the deployed app |
-| M6 · Evals | 40 sample intents supported. See the results below. | Evaluate the deployed revision |
+| M1 · Accounts | Sign up, log in, edit delivery details, diet, allergens and budget. Each demo starts with its own cart and orders. | Fresh Chrome session, login, logout and cross-account isolation passed |
+| M2 · Commerce | Profile-based diet filtering, cuisine, price, rating and ETA. Browse, review, place, track and cancel simulated orders. | Browser checkout and tracker passed |
+| M3 · MCP | 11 tools with input and output schemas over authenticated Streamable HTTP | MCP Inspector CLI 2.21.0 exercised all eight required tools and confirmed rejection of a fabricated ID |
+| M4 · Genie | Natural-language search, cart edits, clarification and approval over the same MCP tools | Streamed chat and simulated ordering verified |
+| M5 · Guardrails | Java checks diet, allergens, confirmation and high-value approval. Restaurant descriptions are treated as untrusted data. | Allergen conflict, missing high-value approval and reused confirmation rejected |
+| M6 · Evals | 40 sample intents supported. See the results below. | Run against the public URL using the command below |
 | Extras | Chat events and tool trace, recent orders in the prompt, SSE tracker beside chat, browser voice support, Hinglish and time-of-day suggestions | Browser compatibility and further language testing |
 
 ## Try it locally
@@ -65,12 +67,12 @@ The launcher binds to loopback and requests a [short-term Bedrock key](https://d
 Create a fresh test user. This Bash example uses the seed profile for the walkthrough.
 
 ```bash
-BASE=http://127.0.0.1:8080
+BASE=https://twiggy-genie-7993.indiasouthcentral.cloudapp.azure.com
 curl -sS "$BASE/api/eval/token" -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
-The response contains `{"token":"tg_..."}`. Keep it private. Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, enter `http://127.0.0.1:8080/mcp` and set the `Authorization` header to `Bearer <token>`. Connect and list tools.
+The response contains `{"token":"tg_..."}`. Keep it private. Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, enter `https://twiggy-genie-7993.indiasouthcentral.cloudapp.azure.com/mcp` and set the `Authorization` header to `Bearer <token>`. Connect and list tools.
 
 | Step | Tool | Example arguments |
 | --- | --- | --- |
@@ -102,6 +104,8 @@ The Python MCP check uses `uv` to install the SDK in an isolated environment. It
 
 ## Evaluation results
 
+Run the deployed version with `python evals/run_evals.py --base-url https://twiggy-genie-7993.indiasouthcentral.cloudapp.azure.com --all --concurrency 3`. This uses live inference. The figures below are the recorded local baseline.
+
 On 26 December 2026 we ran intents 1–25 from the supplied dataset on revision `b92a8a3`. Spring Boot and PostgreSQL ran locally with live Amazon Bedrock GPT-OSS 120B in `us-east-1`. Each intent used a fresh synthetic profile. To repeat the run, start the backend with the Bedrock launcher and run the following from the repository root. Substitute the deployed URL for a public test.
 
 ```bash
@@ -127,4 +131,4 @@ We reran only the four failed cases with the revised prompt. Intents 16 and 21 p
 
 Codex assisted with the final review, including reproducing an ambiguous checkout question, rendering the confirmation from the server bill, and testing the scorer with a substitution before checkout. The scorer now counts approvals after the latest preview and recognizes explanations of unavailable safe options. The original evaluation numbers above were retained without rescoring.
 
-The project handoff credits Claude Code with assistance on the initial implementation. Codex reviewed the code and notes, changed checkout and search, built the demo and browse flow, updated tests and documentation, and used built-in image generation for the [dosa illustration](frontend/public/dosa.jpg). Verification included PostgreSQL integration tests, a scripted model, MCP Inspector, an independent Python MCP client, a local browser walkthrough and a 25-intent Bedrock evaluation. Azure deployment and public verification remain open.
+The project handoff credits Claude Code with assistance on the initial implementation. Codex reviewed the code and notes, changed checkout and search, built the demo and browse flow, updated tests and documentation, and used built-in image generation for the [dosa illustration](frontend/public/dosa.jpg). Verification included PostgreSQL integration tests, a scripted model and a 25-intent Bedrock evaluation. Codex deployed revision `38e66dc` to Azure and checked HTTPS, checkout, streaming chat and account isolation using a fresh Chrome context, API tests, MCP Inspector and an independent Python MCP client.
