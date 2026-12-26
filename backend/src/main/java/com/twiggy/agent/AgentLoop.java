@@ -87,12 +87,6 @@ class AgentLoop {
             // added together: an API rejects history where a tool call has no result
             turn.add(answer.mutate().content(text).build());
             turn.add(ToolResponseMessage.builder().responses(responses).build());
-            if (traces.size() >= 3 && onlyEmptySearches(traces)) {
-                turn.add(new AssistantMessage(NO_MATCHES));
-                replies.add(NO_MATCHES);
-                sink.send(AgentEvent.delta(NO_MATCHES));
-                break;
-            }
         }
         return new Outcome(String.join("\n", replies), traces, new AgentEvent.Usage(inputTokens, outputTokens));
     }
