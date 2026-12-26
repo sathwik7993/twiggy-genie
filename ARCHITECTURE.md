@@ -48,6 +48,7 @@ An empty cart can have no restaurant. A user can request several previews, but a
 - Search loads the city's menus and filters in Java. This keeps the dietary checks shared with checkout. A larger catalogue would benefit from indexed database filtering before the safety checks.
 - The account lock serializes simultaneous cart edits and checkout for that customer. Other accounts can proceed independently.
 - Genie sends at most one text event per model response. Tool events can appear earlier. Java renders the final checkout question from the server bill so an unrelated model question cannot solicit approval.
+- Dietary requests start with the profile and the customer's stated limits. When every search returns zero matches, the server offers to look for an alternative. If a later search yields a checkout preview, Genie explains that an earlier search found no matches.
 
 ## Checkout
 
@@ -61,3 +62,5 @@ An empty cart can have no restaurant. A user can request several previews, but a
 Order status follows elapsed time, preparation and travel estimates. Cancellation is stored and stops progression. The server checks every two seconds and streams changes. The browser falls back to polling after a dropped stream.
 
 Flyway owns the schema. PostgreSQL persists accounts, hashed tokens, carts, previews and orders. Caddy fronts one Spring Boot instance serving the built UI, REST and MCP. Multiple replicas would need shared chat memory and rate limits. See the [deployment guide](deploy/README.md).
+
+The public app runs on Azure in India South Central. Spring Boot calls Amazon Bedrock GPT-OSS 120B in `us-east-1` for inference. The deployed application revision `890c0ba` passed all 40 competition sample intents. See the [public evaluation history](README.md#public-evaluation-history).

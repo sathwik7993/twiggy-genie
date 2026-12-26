@@ -106,6 +106,8 @@ rate, and any violation seen before the error is still counted.
 
 ## Results
 
+Revision `890c0ba` passed **40/40** on the public Azure deployment on 26 December 2026 with zero detected constraint violations and zero execution errors. It averaged 4.55 tool calls per intent, with 4.04 s median wall time per turn and $0.2224 estimated inference cost. See the [public evaluation history](../README.md#public-evaluation-history) for the preceding runs.
+
 The [25-intent evaluation](../README.md#evaluation-results) on 26 December 2026 passed 21/25 with zero detected constraint violations. The original report and the later four-case retest are separate runs. A partial rerun replaces `latest.md`, so retain the timestamped summaries for comparison.
 
 On 2026-12-26, the local backend used Amazon Bedrock GPT-OSS 120B in `us-east-1`
