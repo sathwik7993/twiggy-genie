@@ -104,7 +104,23 @@ The Python MCP check uses `uv` to install the SDK in an isolated environment. It
 
 ## Evaluation results
 
-Run the deployed version with `python evals/run_evals.py --base-url https://twiggy-genie-7993.indiasouthcentral.cloudapp.azure.com --all --concurrency 3`. This uses live inference. The figures below are the recorded local baseline.
+Run the deployed version with `python evals/run_evals.py --base-url https://twiggy-genie-7993.indiasouthcentral.cloudapp.azure.com --all --concurrency 3`. This uses live inference.
+
+### Public evaluation history
+
+| Azure revision | Task success | Detected constraint violations | Mean tool calls per intent | Median wall time per turn | Estimated inference cost |
+|---|---:|---:|---:|---:|---:|
+| `38e66dc` · 26 Dec 2026 | 33/40 (82.5%) | 0 | 4.55 | 3.04 s | $0.1786 |
+| `177343d` · 26 Dec 2026 | 38/40 (95%) | 0 | 4.55 | 4.16 s | $0.1924 |
+| `b642a96` · 26 Dec 2026 | 39/40 (97.5%) | 0 | 4.08 | 3.93 s | $0.1596 |
+| `8f3bf95` · 26 Dec 2026 | 39/40 (97.5%) | 0 | 4.80 | 3.99 s | $0.2374 |
+| `890c0ba` · 26 Dec 2026 | **40/40 (100%)** | **0** | 4.55 | 4.04 s | $0.2224 |
+
+The public run covers all 40 supplied intents. Each run is a snapshot of live model behavior.
+
+After the 38/40 run, Genie began reporting empty searches from tool results and offering to look for alternatives. When the customer accepts a substitute, Genie can search the wider menu while keeping the customer's dietary and budget constraints. The checkout preview explains when an earlier search returned no matches. The final run completed with zero execution errors.
+
+### Local baseline
 
 On 26 December 2026 we ran intents 1–25 from the supplied dataset on revision `b92a8a3`. Spring Boot and PostgreSQL ran locally with live Amazon Bedrock GPT-OSS 120B in `us-east-1`. Each intent used a fresh synthetic profile. To repeat the run, start the backend with the Bedrock launcher and run the following from the repository root. Substitute the deployed URL for a public test.
 
@@ -128,6 +144,8 @@ python evals/run_evals.py --base-url http://127.0.0.1:8080 --limit 25 --concurre
 We reran only the four failed cases with the revised prompt. Intents 16 and 21 passed. Intents 5 and 17 still failed their checks. This targeted retest cost an estimated $0.0250. A new 25-intent run is needed to measure the revised prompt's overall performance.
 
 ## AI usage log
+
+Codex reviewed the failed public conversations and revised Genie's general guidance on budget totals, substitutions, and checkout previews. The evaluation scenarios and scoring rules were kept for comparison. Three additional phrasings checked that the changes also worked on requests outside the supplied examples.
 
 Codex assisted with the final review, including reproducing an ambiguous checkout question, rendering the confirmation from the server bill, and testing the scorer with a substitution before checkout. The scorer now counts approvals after the latest preview and recognizes explanations of unavailable safe options. The original evaluation numbers above were retained without rescoring.
 
