@@ -34,10 +34,13 @@ compose ps
 
 domain="$(grep '^DOMAIN=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r')"
 echo "==> Checking https://$domain/api/health"
-if curl -fsS --max-time 10 --retry 12 --retry-delay 5 --retry-all-errors "https://$domain/api/health"; then
-    echo
-    echo "Deployed."
+health="$(mktemp)"
+trap 'rm -f "$health"' EXIT
+if status="$(curl -fsS --max-time 10 --retry 12 --retry-delay 5 --retry-all-errors \
+    -o "$health" -w '%{http_code}' "https://$domain/api/health")" &&
+    [ "$status" = 200 ] && grep -Eq '^\{"status":"ok"\}$' "$health"; then
+    echo "HTTPS health check passed. Verify chat and MCP separately."
 else
-    echo "The app is running but HTTPS does not answer yet. Check: docker compose -f docker-compose.prod.yml logs caddy" >&2
+    echo "Public health check failed. Check: docker compose -f docker-compose.prod.yml logs caddy" >&2
     exit 1
 fi

@@ -20,6 +20,35 @@ Genie uses the profile, last three orders and conversation to decide whether to 
 
 Search checks open restaurants in the profile city and filters dishes by diet, allergens and requested constraints before ranking. Full menus also show excluded dishes with reasons. Restrictions depend on the supplied dataset. A budget overrun produces a warning.
 
+## Data model
+
+The [Flyway migrations](backend/src/main/resources/db/migration) define these relationships.
+
+```mermaid
+erDiagram
+    USERS ||--o{ AUTH_TOKENS : holds
+    USERS ||--o| CARTS : owns
+    CARTS ||--o{ CART_ITEMS : contains
+    RESTAURANTS |o--o{ CARTS : supplies
+    RESTAURANTS ||--o{ DISHES : offers
+    DISHES ||--o{ CART_ITEMS : identifies
+    USERS ||--o{ ORDER_PREVIEWS : requests
+    RESTAURANTS ||--o{ ORDER_PREVIEWS : quotes
+    ORDER_PREVIEWS ||--o| ORDERS : authorizes
+    USERS ||--o{ ORDERS : places
+    RESTAURANTS ||--o{ ORDERS : fulfills
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    DISHES ||--o{ ORDER_ITEMS : identifies
+```
+
+An empty cart can have no restaurant. A user can request several previews, but a unique confirmation ID on each order limits a preview to one purchase. Order items preserve the purchased prices even if the menu changes later.
+
+## Trade-offs
+
+- Search loads the city's menus and filters in Java. This keeps the dietary checks shared with checkout. A larger catalogue would benefit from indexed database filtering before the safety checks.
+- The account lock serializes simultaneous cart edits and checkout for that customer. Other accounts can proceed independently.
+- Genie sends at most one text event per model response. Tool events can appear earlier. Java renders the final checkout question from the server bill so an unrelated model question cannot solicit approval.
+
 ## Checkout
 
 1. Cart changes, profile updates and checkout lock the same user row for the transaction. Each user can have one cart with items from one restaurant.

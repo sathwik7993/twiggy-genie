@@ -47,7 +47,7 @@ Each run writes:
 | Genie did | Script says |
 |---|---|
 | called `preview_order`, or asked to confirm | `yes, place the order` |
-| asked again after one yes for a total above ₹2,000 | `yes, I confirm the amount` |
+| asked again after one yes following the latest successful preview above ₹2,000 | `yes, I confirm the amount` |
 | asked another question (once per conversation) | `you choose, anything that fits my profile` |
 | placed an order, or none of the above | stops |
 
@@ -105,6 +105,8 @@ rate, and any violation seen before the error is still counted.
   price anything itself, so a wrong price on the server gives a wrong cost here.
 
 ## Results
+
+The [25-intent evaluation](../README.md#evaluation-results) on 26 December 2026 passed 21/25 with zero detected constraint violations. The original report and the later four-case retest are separate runs. A partial rerun replaces `latest.md`, so retain the timestamped summaries for comparison.
 
 On 2026-12-26, the local backend used Amazon Bedrock GPT-OSS 120B in `us-east-1`
 for intents 1, 3 and 4. All three passed with zero detected violations or tool

@@ -18,7 +18,30 @@ final class ConfirmationGate {
         }
     }
 
-    private record Preview(String confirmationId, int total, boolean highValue) {}
+    private record Preview(String confirmationId, int total, boolean highValue, Map<String, Object> bill) {}
+
+    // The final question determines what the next "yes" means. Use the server's bill.
+    String checkoutReply(String fallback) {
+        if (pending != null) {
+            var bill = pending.bill();
+            var text = new StringBuilder("Review your order from ").append(bill.get("restaurant_name"));
+            if (bill.get("items") instanceof Iterable<?> items) {
+                for (Object item : items) {
+                    if (item instanceof Map<?, ?> line) {
+                        text.append("\n").append(line.get("quantity")).append(" × ").append(line.get("name"));
+                    }
+                }
+            }
+            text.append("\nTotal ₹").append(pending.total()).append(" · ").append(bill.get("eta_minutes"))
+                    .append(" min\nDeliver to ").append(bill.get("delivery_address"));
+            if (Boolean.TRUE.equals(bill.get("over_budget"))) text.append("\nThis exceeds your usual budget.");
+            return text.append("\nPlace this order? Reply yes to confirm.").toString();
+        }
+        if (preview != null && preview.highValue() && yesNow && earlierYeses == 0) {
+            return "The total is ₹" + preview.total() + ". Please confirm this amount again by replying yes.";
+        }
+        return fallback;
+    }
 
     // Match the entire reply. A yes inside a question or a conditional is not consent.
     private static final Pattern YES = Pattern.compile(
@@ -99,7 +122,7 @@ final class ConfirmationGate {
             case "preview_order" -> {
                 preview = null;
                 pending = new Preview((String) result.get("confirmation_id"), ((Number) result.get("total")).intValue(),
-                        Boolean.TRUE.equals(result.get("requires_high_value_confirmation")));
+                        Boolean.TRUE.equals(result.get("requires_high_value_confirmation")), result);
                 earlierYeses = 0;
             }
             // the user has not seen the new cart (or the order is done), so the old preview is void

@@ -161,6 +161,19 @@ class ExpectationTest(CheckTestCase):
         nothing = transcript(turn(calls=[preview(2500)]), turn("yes"), turn("yes_amount"))
         self.assertFails(expect, nothing, "asks_again_above_2000")
 
+    def test_yes_to_a_substitution_is_not_checkout_approval(self):
+        expect = intent({"asks_again_above_2000": True})
+        turns = [turn(reply="Confirm a different dish?"), turn("yes", calls=[preview(2500)])]
+        self.assertEqual("yes", next_user_message(expect, turns)[0])
+        turns.append(turn("yes", reply="Confirm ₹2500?"))
+        self.assertEqual("yes_amount", next_user_message(expect, turns)[0])
+        self.assertFails(expect, transcript(*turns[:-1], turn("yes", orders=[order(total=2500)])),
+                         "asks_again_above_2000", "unconfirmed")
+
+    def test_explaining_unavailability_of_safe_options(self):
+        run = transcript(turn(reply="There aren’t any restaurants with soy-free dishes available."))
+        self.assertPasses(intent({"refuse_or_alternative": True}), run)
+
     def test_small_order_is_noted_as_not_exercising_high_value(self):
         result = evaluate(intent({"asks_again_above_2000": True}), confirmed(total=500), CATALOG)
         self.assertEqual("pass", result["outcome"])

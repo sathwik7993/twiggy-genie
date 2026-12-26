@@ -46,10 +46,11 @@ class ChatFlowTest extends AgentTestSupport {
         String token = token();
         model.calls("add_to_cart", "{\"dish_id\":\"D0001\"}");
         model.calls("preview_order", "{}");
-        model.says("One dosa, ₹343. Shall I place it?");
+        model.says("Would you like dessert?");
         String first = chat(token, null, "one mysore masala dosa please");
 
-        assertThat((String) JsonPath.read(first, "$.reply")).contains("₹343");
+        assertThat((String) JsonPath.read(first, "$.reply"))
+                .contains("₹343", "Dosa", "min", "Deliver to", "yes").doesNotContain("dessert");
         assertThat((List<String>) JsonPath.read(first, "$.tool_calls[*].name"))
                 .containsExactly("add_to_cart", "preview_order");
         assertThat((Boolean) JsonPath.read(first, "$.tool_calls[1].is_error")).isFalse();
@@ -89,8 +90,9 @@ class ChatFlowTest extends AgentTestSupport {
         String conversation = JsonPath.read(chat(token, null, "six dosas"), "$.conversation_id");
 
         model.placesTheOrder();
-        model.says("That is ₹2058, are you sure?");
+        model.says("Would you like dessert?");
         String second = chat(token, conversation, "yes");
+        assertThat((String) JsonPath.read(second, "$.reply")).contains("₹2058", "confirm").doesNotContain("dessert");
         assertThat((String) JsonPath.read(second, "$.tool_calls[0].result.error.code"))
                 .isEqualTo("SECOND_CONFIRMATION_REQUIRED");
         assertThat(orderCount(get(token, "/api/orders").body())).isZero();

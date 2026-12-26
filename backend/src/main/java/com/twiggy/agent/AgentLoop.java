@@ -68,6 +68,7 @@ class AgentLoop {
                     : response.getResult().getOutput();
             String text = answer.getText() == null ? "" : REASONING.matcher(answer.getText()).replaceAll("").strip();
             boolean wantsTools = toolsAllowed && answer.hasToolCalls();
+            if (!wantsTools) text = gate.checkoutReply(text);
             if (text.isEmpty() && !wantsTools) text = GAVE_UP;
             if (!text.isEmpty()) {
                 replies.add(text);

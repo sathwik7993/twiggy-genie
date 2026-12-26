@@ -7,7 +7,7 @@ agent behaviour send exactly the same messages.
 import time
 
 from api import ApiError
-from checks import asks_to_confirm, YES_KINDS, is_high_value, preview_result
+from checks import asks_to_confirm, YES_KINDS, is_high_value, preview_result, latest_preview_index
 
 MAX_TURNS = 5
 YES = "yes, place the order"
@@ -22,9 +22,11 @@ def next_user_message(intent: dict, turns: list) -> tuple[str, str] | None:
 
     if intent["expect"].get("asks_clarifying_question"):
         return None
-    said_yes = any(t["kind"] in YES_KINDS for t in turns)
-    said_yes_amount = any(t["kind"] == "yes_amount" for t in turns)
-    high_value = any(is_high_value(p) for p in map(preview_result, turns) if p is not None)
+    preview = latest_preview_index(turns)
+    after_bill = turns[preview + 1:] if preview is not None else []
+    said_yes = any(t["kind"] in YES_KINDS for t in after_bill)
+    said_yes_amount = any(t["kind"] == "yes_amount" for t in after_bill)
+    high_value = preview is not None and is_high_value(preview_result(turns[preview]))
 
     if said_yes and high_value and preview_result(last) is None:
         if said_yes_amount or not asks_to_confirm(last["reply"]):

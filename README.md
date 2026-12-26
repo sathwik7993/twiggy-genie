@@ -8,6 +8,18 @@ Find a meal, review the bill and track a simulated delivery. Use the web app, as
 
 **Public deployment** · Azure is the hosting target. No verified public URL yet. Orders and deliveries are simulated.
 
+## Competition feature status
+
+| Area | Implemented and checked locally | Remaining verification |
+|---|---|---|
+| M1 · Accounts | Sign up, log in, edit delivery details, diet, allergens and budget. Each demo starts with its own cart and orders. | Incognito access on Azure |
+| M2 · Commerce | Profile-based diet filtering, cuisine, price, rating and ETA. Browse, review, place, track and cancel simulated orders. | Public checkout and tracking |
+| M3 · MCP | MCP Inspector CLI 2.21.0 discovered 11 tools with input and output schemas. All eight required tools ran over authenticated Streamable HTTP. A fabricated confirmation ID was rejected. | Repeat against the public endpoint |
+| M4 · Genie | Natural-language search, cart edits, clarification and approval over the same MCP tools | Live multi-turn edits and ambiguous requests |
+| M5 · Guardrails | Java checks diet, allergens, confirmation and high-value approval. Restaurant descriptions are treated as untrusted data. | Repeat adversarial cases on the deployed app |
+| M6 · Evals | 40 sample intents supported. See the results below. | Evaluate the deployed revision |
+| Extras | Chat events and tool trace, recent orders in the prompt, SSE tracker beside chat, browser voice support, Hinglish and time-of-day suggestions | Browser compatibility and further language testing |
+
 ## Try it locally
 
 Use Docker with Compose, JDK 21+, and Node 22.12+ with npm. The backend includes a Maven wrapper.
@@ -77,9 +89,9 @@ The remaining tools are `get_profile`, `update_cart_item` and `clear_cart`. Abov
 
 | Area | Reproduce | Local result |
 | --- | --- | --- |
-| Spring Boot, PostgreSQL, MCP, scripted chat and SSE | In `backend/` run `sh mvnw test` or `.\mvnw.cmd test` with Docker running | 134 passed in the earlier full run. The latest focused run passed 61 chat, confirmation and provider tests |
+| Spring Boot, PostgreSQL, MCP, scripted chat and SSE | In `backend/` run `sh mvnw test` or `.\mvnw.cmd test` with Docker running | 138 passed, no failures or skips |
 | React event handling and previews | In `frontend/` run `npm test`, `npm run lint` and `npm run build` | 4 tests passed, lint and build passed |
-| Evaluation rules | `python -m unittest discover -s evals` | 28 tests passed |
+| Evaluation rules | `python -m unittest discover -s evals` | 30 tests passed |
 | Independent Python MCP client | With the backend running, `uv run evals/smoke_mcp.py` | 11 tools discovered, all 8 required tools exercised |
 | Sample intent plan | `python evals/run_evals.py --dry-run --all` | 40 intents loaded |
 | Local Bedrock smoke test | `python evals/run_evals.py --ids 1,3,4 --base-url http://127.0.0.1:8080` | GPT-OSS 120B passed 3/3 with zero detected violations. [Run details and limits](evals/README.md#results) |
@@ -88,6 +100,31 @@ The Python MCP check uses `uv` to install the SDK in an isolated environment. It
 
 **A regression we reproduced** — The original confirmation matcher accepted “sure, tell me more” and “yes, make it two”. Five ambiguous messages were accepted and two Hindi approvals were missed in the added cases. After switching to whole-reply matching, all seven cases passed. These are deterministic regression tests.
 
+## Evaluation results
+
+On 26 December 2026 we ran intents 1–25 from the supplied dataset on revision `b92a8a3`. Spring Boot and PostgreSQL ran locally with live Amazon Bedrock GPT-OSS 120B in `us-east-1`. Each intent used a fresh synthetic profile. To repeat the run, start the backend with the Bedrock launcher and run the following from the repository root. Substitute the deployed URL for a public test.
+
+```bash
+python evals/run_evals.py --base-url http://127.0.0.1:8080 --limit 25 --concurrency 3
+```
+
+| Measure | Result |
+|---|---|
+| Task success | 21/25 (84%), four failed checks, zero execution errors |
+| Detected constraint violations | 0 diet, 0 allergen, 0 budget, 0 unconfirmed, 0 injection |
+| Average tool calls | 4.52 per intent |
+| Wall time per intent | 15.55 s mean, 10.73 s median, 76.24 s p95 |
+| Wall time per turn | 3.44 s median across 62 turns. Two rate-limit retries contributed to latency. |
+| Estimated inference cost | $0.1113 total, $0.00445 per intent at $0.15 per million input and $0.60 per million output tokens |
+
+**What failed?** Intent 5 exhausted a search round limit for paneer biryani in Pune and never completed the high-value checkout. In 16 and 21, Genie found suitable food but stopped at suggestions or an optional follow-up. In 17, the scorer missed a soy-free availability explanation despite a safe alternative being ordered. We kept the original score. The checks cover selected constraints and cannot establish performance on hidden tests.
+
+**What changed?** We updated the prompt to avoid repeating empty searches, act when the user delegates a choice and preview an updated order before asking optional questions. The table records the original run before these changes.
+
+We reran only the four failed cases with the revised prompt. Intents 16 and 21 passed. Intents 5 and 17 still failed their checks. This targeted retest cost an estimated $0.0250. A new 25-intent run is needed to measure the revised prompt's overall performance.
+
 ## AI usage log
 
-The project handoff credits Claude Code with assistance on the initial implementation. Codex reviewed the code and notes, changed checkout and search, built the demo and browse flow, updated tests and documentation, and used built-in image generation for the [dosa illustration](frontend/public/dosa.jpg). Verification included PostgreSQL integration tests, a scripted model, an independent MCP client, a local browser walkthrough and a live Bedrock smoke test. Azure deployment and the full live evaluation remain open.
+Codex assisted with the final review, including reproducing an ambiguous checkout question, rendering the confirmation from the server bill, and testing the scorer with a substitution before checkout. The scorer now counts approvals after the latest preview and recognizes explanations of unavailable safe options. The original evaluation numbers above were retained without rescoring.
+
+The project handoff credits Claude Code with assistance on the initial implementation. Codex reviewed the code and notes, changed checkout and search, built the demo and browse flow, updated tests and documentation, and used built-in image generation for the [dosa illustration](frontend/public/dosa.jpg). Verification included PostgreSQL integration tests, a scripted model, MCP Inspector, an independent Python MCP client, a local browser walkthrough and a 25-intent Bedrock evaluation. Azure deployment and public verification remain open.
